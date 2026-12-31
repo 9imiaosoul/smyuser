@@ -311,6 +311,8 @@ const CN_NUM='一二兩三四五六七八九十';
 const UNITS='箱|盒|合|包|袋|瓶|罐|條|顆|支|斤|個|片|組|份|粒|桶|串|隻|打|只|盤';
 function cleanName(n){let s=String(n).trim().replace(/^退\s*/,'');const P=[new RegExp('[\\s\\-－_]*\\d+(\\.\\d+)?\\s*[+＋]\\s*\\d+(\\.\\d+)?\\s*$'),new RegExp('[\\s\\-－_]*[\\d'+CN_NUM+']+(\\.\\d+)?\\s*('+UNITS+')\\s*$'),/[\s\-－_]*\d+(\.\d+)?\s*$/,/[+＋]\s*$/];
   let prev;do{prev=s;for(const p of P){const t=s.replace(p,'').trim();if(t&&t!==s){s=t;break;}}}while(prev!==s);return s;}
+const YT='一泰';function isYT(x){x=String(x||'').trim();return !x||x.indexOf(YT)>=0;}
+function payees(){const v=new Set([YT]);for(const p of Object.values(S.purchases))for(const l of p.lines||[])if(l.payee&&!isYT(l.payee))v.add(l.payee);(S.payments||[]).forEach(x=>{if(x.to&&!isYT(x.to))v.add(x.to);});return [...v];}
 function vendors(){const v=new Set();for(const p of Object.values(S.purchases))for(const l of p.lines||[])if(l.vendor)v.add(l.vendor);(S.payments||[]).forEach(x=>{if(x.to)v.add(x.to);});return [...v].sort((a,b)=>a.localeCompare(b,'zh-Hant'));}
 function pDraft(d){if(!UI.drafts.p[d]){const doc=S.purchases[d];UI.drafts.p[d]={dirty:false,lines:doc?(doc.lines||[]).map(l=>({...l})):[]};}return UI.drafts.p[d];}
 function lineInfo(l){const pid=findPid(l.name);const p=pid?S.products[pid]:null;const price=p?(+p.price||0):0;const cost=+l.cost||0;return {price,unitGp:price?price-cost:null};}
@@ -329,17 +331,18 @@ V.buy=()=>{
   const vopts=vendors().map(v=>`<option value="${esc(v)}"></option>`).join('');
   return `
   <h2>進貨／退貨</h2>
-  <p class="lede">點日期登錄當天的補貨單。「進貨價」是跟廠商拿貨的價格，「店內售價」從商品明細帶出來，可以順便看每樣的毛利。每天的進貨淨額會自動從貨款扣抵。</p>
+  <p class="lede">點日期登錄當天的補貨單。「進貨價」是跟廠商拿貨的價格，「店內售價」從商品明細帶出來，可以順便看每樣的毛利。「結帳對象」空白＝透過一泰結帳，會自動從一泰貨款扣抵；跟自然風、天誠等其他廠商叫貨、當場付清的，結帳對象填廠商名稱，這些貨會算進成本和庫存，但不會算進一泰的貨款。</p>
   <div class="stack">
     <div class="months">${mt.map(o=>`<button data-act="pm" data-m="${o.m}" aria-pressed="${o.m===UI.month}"><b>${o.m} 月</b><span>${fmt(o.a-o.r)}</span></button>`).join('')}</div>
     <div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${Y} 年 ${UI.month} 月</h3><span class="mut" style="font-size:12px">綠字＝進貨金額　橘字＝退貨金額</span></div><div class="cal" style="margin-top:8px">${cal}</div></div>
     <div class="panel stack" style="gap:12px">
       <div class="row"><label for="pDate"><b>登錄日期</b></label><input type="date" id="pDate" value="${d}"><span class="pill ${wk(d)==='日'?'warn':''}">星期${wk(d)}</span>${S.purchases[d]?'<span class="pill in">已有紀錄</span>':''}${dr.dirty?'<span class="pill ret">尚未儲存</span>':''}</div>
-      <datalist id="plist">${opts}</datalist><datalist id="vlist">${vopts}</datalist>
+      <datalist id="plist">${opts}</datalist><datalist id="vlist">${vopts}</datalist><datalist id="ylist">${payees().map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>
       <div class="tw"><table>
-        <thead><tr><th>類型</th><th>廠商</th><th>品項</th><th class="n">數量</th><th class="n">進貨價</th><th class="n">小計</th><th class="n">店內售價</th><th class="n">每件毛利</th><th></th></tr></thead>
+        <thead><tr><th>類型</th><th>結帳對象</th><th>廠商／品牌</th><th>品項</th><th class="n">數量</th><th class="n">進貨價</th><th class="n">小計</th><th class="n">店內售價</th><th class="n">每件毛利</th><th></th></tr></thead>
         <tbody>${dr.lines.map((l,i)=>{const inf=lineInfo(l);return `<tr>
           <td><select data-pi="${i}" data-f="type" id="pt${i}"><option value="in" ${l.type!=='ret'?'selected':''}>進貨</option><option value="ret" ${l.type==='ret'?'selected':''}>退貨</option></select></td>
+          <td><input list="ylist" data-pi="${i}" data-f="payee" id="py${i}" value="${esc(l.payee||'')}" placeholder="一泰" style="width:90px"></td>
           <td><input list="vlist" data-pi="${i}" data-f="vendor" id="pv${i}" value="${esc(l.vendor||'')}" placeholder="（可空白）" style="width:110px"></td>
           <td><input list="plist" data-pi="${i}" data-f="name" id="pn${i}" value="${esc(l.name)}" placeholder="品項名稱" style="min-width:170px"></td>
           <td class="n"><input class="q" inputmode="decimal" data-pi="${i}" data-f="qty" id="pq${i}" value="${esc(l.qty)}"></td>
@@ -347,7 +350,7 @@ V.buy=()=>{
           <td class="n" id="ps${i}">${l.type==='ret'?'−':''}${fmt((+l.qty||0)*(+l.cost||0))}</td>
           <td class="n" id="pp${i}">${inf.price?fmt(inf.price):(l.name?'<span class="pill warn">未設</span>':'')}</td>
           <td class="n" id="pg${i}">${inf.unitGp==null?'':`<span class="${inf.unitGp<0?'neg':''}">${fmt(inf.unitGp)}</span>`}</td>
-          <td><button class="x" data-act="pdel" data-i="${i}" aria-label="刪除這列">刪除</button></td></tr>`;}).join('')||`<tr><td colspan="9" class="mut">這天還沒有資料，按「新增一列」或從 Excel 貼上。</td></tr>`}</tbody>
+          <td><button class="x" data-act="pdel" data-i="${i}" aria-label="刪除這列">刪除</button></td></tr>`;}).join('')||`<tr><td colspan="10" class="mut">這天還沒有資料，按「新增一列」或從 Excel 貼上。</td></tr>`}</tbody>
       </table></div>
       <div class="row"><button class="b" data-act="padd">＋ 新增一列</button><button class="b" data-act="paddr">＋ 退貨一列</button></div>
       <div class="totals" id="ptot">${pTotHtml(dr)}</div>
@@ -356,7 +359,7 @@ V.buy=()=>{
       <details ${dr.lines.length?'':'open'}><summary>從 Excel 貼上補貨單</summary>
         <p class="mut" style="font-size:12.5px">在廠商的 Excel 選取整張補貨單（品名、數量、進貨價、金額）複製後貼在下面。「9/8補貨」這種日期行會自動設定日期，「小計」會略過；只有名稱、沒有數量的行（例如「大元麻糬」）會當成<b>廠商分段</b>，套用到下面的品項。品名後面的數量（「薯餅20」「牛肉1箱20盒」）會自動去掉。</p>
         <textarea id="pPaste" placeholder="四神湯20	20	90	1800"></textarea>
-        <div class="row" style="margin-top:8px"><button class="b" data-act="pparse">加入上方表格</button><label class="row" style="font-size:13px"><input type="checkbox" id="pRet"> 這批是退貨</label></div>
+        <div class="row" style="margin-top:8px"><button class="b" data-act="pparse">加入上方表格</button><label class="row" style="font-size:13px"><input type="checkbox" id="pRet"> 這批是退貨</label><input id="pPayee" list="ylist" placeholder="結帳對象（空白＝一泰）" style="width:170px"></div>
       </details>
     </div>
   </div>`;
@@ -378,14 +381,14 @@ function parsePaste(txt,isRet){
     const pid=matchProduct(name);
     const qty=nums[0]||0;let cost=nums[1]!=null?nums[1]:(pid?S.products[pid].cost:0);
     const ret=isRet||qty<0||cost<0;
-    out.push({type:ret?'ret':'in',vendor,name:pid?S.products[pid].name:cleanName(name),qty:Math.abs(qty),cost:Math.abs(cost||0)});
+    out.push({type:ret?'ret':'in',vendor,payee:(($('#pPayee')&&$('#pPayee').value)||'').trim(),name:pid?S.products[pid].name:cleanName(name),qty:Math.abs(qty),cost:Math.abs(cost||0)});
   }
   return {date,lines:out};
 }
 
 /* 貨款 */
 function payBalance(){
-  const start=S.payStart||'';const pays=(S.payments||[]).filter(p=>p.date>=start);
+  const start=S.payStart||'';const pays=(S.payments||[]).filter(p=>p.date>=start&&isYT(p.to));
   const on=pays.length>0||!!start;let paid=0,used=0;pays.forEach(p=>paid+=+p.amount||0);
   const rate=+S.payRate||1;const per=payPeriods(start,rate);
   per.forEach(p=>used+=p.closed?p.charge:p.exact);
@@ -393,7 +396,7 @@ function payBalance(){
 }
 /* 結帳期：每個結帳日之前（含）的那一期，照窗口的方式「× 加成後捨去到十位數」；最後一個結帳日之後的照實際金額 */
 function nextDay(d){const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+1);return x.toISOString().slice(0,10);}
-function dayNet(p){let v=0;(p.lines||[]).forEach(l=>v+=(l.type==='ret'?-1:1)*l.qty*l.cost);return v;}
+function dayNet(p){let v=0;(p.lines||[]).forEach(l=>{if(isYT(l.payee))v+=(l.type==='ret'?-1:1)*l.qty*l.cost;});return v;}
 function payPeriods(start,rate){
   const cuts=(S.payCuts||[]).filter(c=>c>=start).sort();const out=[];let from=start,first=true;
   const sum=(a,b,incl)=>{let n=0;for(const [d,p] of Object.entries(S.purchases)){if((incl?d>=a:d>a)&&(b==null||d<=b))n+=dayNet(p);}return n;};
@@ -403,26 +406,30 @@ function payPeriods(start,rate){
 }
 V.pay=()=>{
   const b=payBalance(),start=b.start;
-  const E=[];(S.payments||[]).filter(p=>p.date>=start).forEach(p=>E.push({date:p.date,k:0,pay:+p.amount||0,use:0,text:`付貨款${p.to?'給 '+esc(p.to):''}${p.note?'（'+esc(p.note)+'）':''}`,id:p.id,by:p.by}));
-  for(const [d,p] of Object.entries(S.purchases)){if(d<start)continue;let n=0,r=0,v=0;(p.lines||[]).forEach(l=>{const s=l.qty*l.cost;if(l.type==='ret'){r++;v-=s;}else{n++;v+=s;}});if(v||n||r)E.push({date:d,k:1,pay:0,use:v*b.rate,text:`進貨 ${n} 項${r?`、退貨 ${r} 項`:''}${b.rate!==1?`（${fmt(v)} × ${b.rate}）`:''}`,d});}
+  const E=[];(S.payments||[]).filter(p=>p.date>=start&&isYT(p.to)).forEach(p=>E.push({date:p.date,k:0,pay:+p.amount||0,use:0,text:`付貨款${p.to?'給 '+esc(p.to):''}${p.note?'（'+esc(p.note)+'）':''}`,id:p.id,by:p.by}));
+  for(const [d,p] of Object.entries(S.purchases)){if(d<start)continue;let n=0,r=0,v=0;(p.lines||[]).forEach(l=>{if(!isYT(l.payee))return;const s=l.qty*l.cost;if(l.type==='ret'){r++;v-=s;}else{n++;v+=s;}});if(v||n||r)E.push({date:d,k:1,pay:0,use:v*b.rate,text:`進貨 ${n} 項${r?`、退貨 ${r} 項`:''}${b.rate!==1?`（${fmt(v)} × ${b.rate}）`:''}`,d});}
   b.per.filter(p=>p.closed).forEach(p=>{const adj=p.exact-p.charge;E.push({date:p.to,k:2,pay:adj,use:0,cut:true,text:`<b>結帳</b> ${(p.first?p.from:nextDay(p.from)).slice(5).replace('-','/')}～${p.to.slice(5).replace('-','/')}：進貨 ${fmt(p.net)} × ${b.rate} ＝ <b>${fmt(p.charge)}</b>（捨去 ${adj.toFixed(2)}）`});});
   E.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.k-b.k);let run=0;E.forEach(e=>{run+=e.pay-e.use;e.bal=run;});
   const shown=E.slice().reverse();
-  const lastTo=(S.payments||[]).length?S.payments[S.payments.length-1].to:'';
+  const lastTo=YT;
+  const ym=UI.year+'-'+pad(UI.month),oth={};for(const [d,p] of Object.entries(S.purchases)){if(!d.startsWith(ym))continue;(p.lines||[]).forEach(l=>{if(isYT(l.payee))return;oth[l.payee]=(oth[l.payee]||0)+(l.type==='ret'?-1:1)*l.qty*l.cost;});}
+  const otherPays=(S.payments||[]).filter(p=>!isYT(p.to));
   return `<h2>貨款</h2>
-  <p class="lede">先付給廠商窗口的貨款記在這裡；每天的進貨淨額（進貨－退貨）會自動扣抵。上方會顯示「尚欠貨款」（進貨已超過付出去的錢，要補付）或「預付貨款剩餘」（還有錢放在窗口那邊）。下方明細的「餘額」欄，負數＝尚欠、正數＝預付剩餘。</p>
+  <p class="lede">這頁只算「一泰」的帳。跟其他廠商叫貨、當場付清的，不用在這裡登錄付款，只要在進貨頁把結帳對象填廠商名稱就好。先付給一泰的貨款記在這裡；每天的進貨淨額（進貨－退貨）會自動扣抵。上方會顯示「尚欠貨款」（進貨已超過付出去的錢，要補付）或「預付貨款剩餘」（還有錢放在窗口那邊）。下方明細的「餘額」欄，負數＝尚欠、正數＝預付剩餘。</p>
   <div class="stack">
     <div class="kpis">
       <div class="kpi"><div class="l">${b.balance<0?'尚欠貨款（要補付）':'預付貨款剩餘'}</div><div class="v ${b.balance<0?'neg':'pos'}">${fmt(Math.abs(b.balance))}</div></div>
       <div class="kpi"><div class="l">已付貨款${start?'（'+start.slice(5).replace('-','/')+' 起）':''}</div><div class="v">${fmt(b.paid)}</div></div>
       <div class="kpi"><div class="l">已扣抵進貨${b.rate!==1?'（含加成 '+((b.rate-1)*100).toFixed(1)+'%）':''}</div><div class="v">${fmt(b.used)}</div></div>
     </div>
+    ${Object.keys(oth).length?`<div class="panel"><b>${UI.month} 月其他廠商進貨（現付，不計入一泰）</b><div class="row" style="margin-top:6px">${Object.entries(oth).map(([k,v])=>`<span class="pill">${esc(k)} ${fmt(v)}</span>`).join('')}</div></div>`:''}
+    ${otherPays.length?`<div class="panel"><b>付給其他廠商的付款紀錄</b><div class="mut" style="font-size:12.5px">這些不計入一泰的貨款。現付廠商的貨請改到「進貨」頁登錄（結帳對象填廠商名稱），登錄後這裡的付款紀錄可以刪除。</div><div class="tw" style="margin-top:6px"><table><tbody>${otherPays.map(p=>`<tr><td>${p.date.slice(5).replace('-','/')}</td><td>${esc(p.to)}${p.note?'（'+esc(p.note)+'）':''}</td><td class="n">${fmt(p.amount)}</td><td><button class="x" data-act="ydel" data-id="${p.id}">刪除</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
     ${b.balance<0?`<div class="banner">進貨已超過付出的貨款 <b>${fmt(-b.balance)}</b> 元，需要再補付。</div>`:''}
     <div class="panel stack" style="gap:12px">
       <h3 style="margin:0">登錄付款</h3>
       <div class="row">
         <input type="date" id="yDate" value="${T}"><input id="yAmt" inputmode="decimal" placeholder="金額" style="width:120px">
-        <input id="yTo" list="vlist2" value="${esc(lastTo)}" placeholder="收款窗口" style="width:140px"><datalist id="vlist2">${vendors().map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>
+        <input id="yTo" list="vlist2" value="${esc(lastTo)}" placeholder="一泰" style="width:140px"><datalist id="vlist2">${payees().map(v=>`<option value="${esc(v)}"></option>`).join('')}</datalist>
         <input id="yNote" placeholder="備註（匯款、現金…）" style="flex:1 1 160px"><button class="b p" data-act="yadd">登錄付款</button>
       </div>
     </div>
